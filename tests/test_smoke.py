@@ -9,13 +9,13 @@ import torch
 RELEASE_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RELEASE_ROOT))
 
-from run_chb_confirmatory import (  # noqa: E402
+from ectfa.data import strict_split  # noqa: E402
+from ectfa.models import (  # noqa: E402
     TCNBaseline,
     TFSNet,
     TemporalFrequencyTransformer,
-    strict_split,
 )
-from run_self_collected_external import time_frequency_features  # noqa: E402
+from ectfa.preprocessing import _band_features  # noqa: E402
 
 
 class ReleaseSmokeTests(unittest.TestCase):
@@ -55,11 +55,11 @@ class ReleaseSmokeTests(unittest.TestCase):
         self.assertGreater(len(split["future_neg"]), 0)
         self.assertTrue(set(split["first_pre"]).isdisjoint(set(split["future_pre"])))
 
-    def test_external_feature_shape(self):
+    def test_clinical_feature_shape(self):
         rng = np.random.default_rng(7)
-        values = rng.standard_normal((2, 3, 5000), dtype=np.float32)
-        features = time_frequency_features(values)
-        self.assertEqual(features.shape, (2, 3, 19, 44))
+        values = rng.standard_normal((1, 25, 5376), dtype=np.float32)
+        features = _band_features(values)
+        self.assertEqual(features.shape, (1, 25, 20, 44))
         self.assertTrue(np.isfinite(features).all())
 
 

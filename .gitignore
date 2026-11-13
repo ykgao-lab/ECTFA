@@ -1,0 +1,56 @@
+# Python bytecode and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local environments and editors
+.venv/
+venv/
+env/
+.env
+*.egg-info/
+.idea/
+.vscode/
+.DS_Store
+
+# Private EEG data and derived arrays
+*.edf
+*.edf.gz
+*.npy
+*.npz
+*.mat
+*.h5
+*.hdf5
+
+# Checkpoints, caches, and generated runs
+checkpoints/
+cache/
+results/
+outputs/
+*.pt
+*.pth
+*.ckpt
+*.log
+run.json
+
+# Local datasets and generated experiment directories
+data/
+*_results/
+
+# Manuscripts, process archives, and submission artifacts
+paper/
+reports/
+process_archive/
+latex_sources/
+.build/
+*.pdf
+*.tex
+*.aux
+*.out
+*.zip
+*.tar
+*.tar.gz
