@@ -1,21 +1,6 @@
-#!/usr/bin/env python3
-"""Fit enrollment thresholds and replay frozen alarms from portable CSV files.
-
-Score CSV schema:
-``patient_id,timestamp_sec,score,recording_id,window_start_sec,window_end_sec,split,label``
-where ``split`` is ``enrollment`` or ``future`` and ``label`` is required for
-enrollment rows (1 preictal, 0 interictal). By default ``score`` is a
-probability in (0, 1); pass ``--score-type logit`` for an unrestricted logit.
-Window boundaries are seconds on a patient-specific clock. Annotation CSV schema:
-``patient_id,onset_sec,offset_sec``. IDs are opaque strings and need not carry
-any clinical identifier.
-"""
-
 from __future__ import annotations
 
 import argparse
-import csv
-import json
 from pathlib import Path
 
 import numpy as np
@@ -98,6 +83,7 @@ def fit_thresholds(args: argparse.Namespace) -> None:
         ema_tau_seconds=args.ema_tau_seconds, max_gap_seconds=args.max_gap_seconds,
         max_background_fpr_per_hour=args.max_fpr_per_hour,
         max_background_tiw=args.max_tiw,
+        minimum_prediction_coverage=args.minimum_prediction_coverage,
     )
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -139,6 +125,7 @@ def replay(args: argparse.Namespace) -> None:
     config = AlarmConfig(
         sph_seconds=args.sph_seconds, sop_seconds=args.sop_seconds,
         ema_tau_seconds=args.ema_tau_seconds, max_gap_seconds=args.max_gap_seconds,
+        minimum_prediction_coverage=args.minimum_prediction_coverage,
     )
     rows: list[dict[str, object]] = []
     for patient_id, group in scores[scores.split.eq("future")].groupby("patient_id", sort=True):
@@ -161,7 +148,7 @@ def replay(args: argparse.Namespace) -> None:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Fit enrollment thresholds and replay continuous-clock alarms.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def common(command: argparse.ArgumentParser) -> None:
@@ -174,6 +161,10 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--sop-seconds", type=float, default=1800.0)
         command.add_argument("--ema-tau-seconds", type=float, default=180.0)
         command.add_argument("--max-gap-seconds", type=float, default=60.0)
+        command.add_argument(
+            "--minimum-prediction-coverage", type=float, default=0.90,
+            help="minimum observed fraction of a prediction interval (default: 0.90)",
+        )
 
     fit = sub.add_parser("fit", help="select an enrollment-only threshold")
     common(fit)
@@ -190,9 +181,13 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
-    args = _parser().parse_args()
+    parser = _parser()
+    args = parser.parse_args()
+    if not 0.0 <= args.minimum_prediction_coverage <= 1.0:
+        parser.error("--minimum-prediction-coverage must lie in [0, 1]")
     args.function(args)
 
 
 if __name__ == "__main__":
     main()
+

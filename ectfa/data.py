@@ -1,5 +1,3 @@
-"""Feature-store loading and chronological patient-level data splits."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,7 +11,6 @@ IDENTITY_ALIASES = {"01": "01", "21": "01"}
 
 
 class FeatureStore:
-    """Metadata and memory-mapped preictal/interictal feature tensors."""
 
     def __init__(self, root: Path):
         root = Path(root)
@@ -54,13 +51,11 @@ def subject_identity(subject: str, aliases: dict[str, str] | None = None) -> str
 
 
 def source_subjects(subjects: list[str], target: str, aliases: dict[str, str] | None = None) -> list[str]:
-    """Return source subjects after excluding all sessions of target identity."""
     identity = subject_identity(target, aliases)
     return [subject for subject in subjects if subject_identity(subject, aliases) != identity]
 
 
 def strict_split(meta: pd.DataFrame, target: str) -> dict[str, object] | None:
-    """Create the causal first-event support and later-event test split."""
     target = str(target).zfill(2)
     group = meta[meta["subject_norm"].eq(target)].copy()
     positive = group[group["label"].eq(1)]
@@ -142,7 +137,6 @@ def fit_normalization(store: FeatureStore, rows: np.ndarray, chunk: int = 256) -
 
 
 def fit_source_normalization(store: FeatureStore, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Use the source-only direct mean/std reduction of the ECTFA experiment."""
     sample = store.get(rows)
     return sample.mean(0).astype(np.float32), sample.std(0).clip(min=1e-3).astype(np.float32)
 
@@ -150,3 +144,4 @@ def fit_source_normalization(store: FeatureStore, rows: np.ndarray) -> tuple[np.
 def batch_tensor(store: FeatureStore, rows: np.ndarray, mean: np.ndarray, spread: np.ndarray) -> torch.Tensor:
     values = store.get(rows)
     return torch.from_numpy(np.clip((values - mean) / spread, -8.0, 8.0).astype(np.float32))
+

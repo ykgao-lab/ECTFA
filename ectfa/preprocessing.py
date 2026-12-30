@@ -1,12 +1,3 @@
-"""Preprocessing utilities for the clinical scalp-EEG interface.
-
-The public clinical runner accepts an authorized raw-data directory and an
-annotation table.  It keeps the recording-time roles explicit: the first
-preictal event and strictly preceding interictal windows form enrollment
-support, while later events and post-enrollment interictal windows form the
-forward test stream.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -57,7 +48,6 @@ def _candidate_windows(runs: pd.DataFrame, label: int, *, lower: int = 0,
 
 
 def build_patient_plan(patient_id: str, runs: pd.DataFrame, negative_cap: int = 120) -> dict:
-    """Build the chronological feature-index plan for one patient."""
     required = {"label", "start_sample", "end_sample"}
     missing = required.difference(runs.columns)
     if missing:
@@ -118,7 +108,6 @@ def build_patient_plan(patient_id: str, runs: pd.DataFrame, negative_cap: int = 
 
 
 def _band_features(values: np.ndarray) -> np.ndarray:
-    """Extract 8+8+28 spectral features from ``[N,C,5376]`` windows."""
     frames = np.stack(
         [values[..., start:start + FRAME_SAMPLES]
          for start in range(0, values.shape[-1] - FRAME_SAMPLES + 1, FRAME_STEP)],
@@ -144,7 +133,6 @@ def _band_features(values: np.ndarray) -> np.ndarray:
 
 
 def _filter_and_resample(values: np.ndarray) -> np.ndarray:
-    """Apply the harmonized 500-Hz to 256-Hz preprocessing operator."""
     if values.ndim != 2 or values.shape[1] < CHANNELS:
         raise ValueError(f"raw EEG must have shape [samples, >=25], got {values.shape}")
     signal = np.asarray(values[:, :CHANNELS], dtype=np.float64).T * 1e-6
@@ -172,12 +160,6 @@ def _process_window(raw: np.ndarray, start: int) -> np.ndarray:
 
 
 def extract_features(raw: np.ndarray, starts: Iterable[int]) -> np.ndarray:
-    """Extract features for selected raw-sample starts.
-
-    Boundary windows are processed individually so that no samples outside the
-    supplied recording are synthesized. Interior windows use the same causal
-    operator and are intentionally kept in chronological order.
-    """
     starts = np.asarray(list(starts), dtype=np.int64)
     if starts.size == 0:
         return np.empty((0, CHANNELS, FRAME_COUNT, FEATURE_COUNT), dtype=np.float32)
@@ -188,7 +170,6 @@ def extract_features(raw: np.ndarray, starts: Iterable[int]) -> np.ndarray:
 
 
 def load_annotations(path: Path) -> pd.DataFrame:
-    """Load and validate the public annotation schema."""
     annotations = pd.read_csv(path)
     required = {"patient_id", "label", "start_sample", "end_sample"}
     missing = required.difference(annotations.columns)
@@ -208,7 +189,6 @@ def load_annotations(path: Path) -> pd.DataFrame:
 
 def prepare_patient(raw_root: Path, patient_id: str, runs: pd.DataFrame,
                     features_dir: Path, max_windows: int | None = None) -> dict:
-    """Prepare one patient and return a serializable preparation summary."""
     patient_dir = features_dir / str(patient_id)
     patient_dir.mkdir(parents=True, exist_ok=True)
     plan = build_patient_plan(patient_id, runs)
@@ -235,3 +215,4 @@ def prepare_patient(raw_root: Path, patient_id: str, runs: pd.DataFrame,
     }
     completion_path.write_text(pd.Series(result).to_json(indent=2) + "\n", encoding="utf-8")
     return result
+

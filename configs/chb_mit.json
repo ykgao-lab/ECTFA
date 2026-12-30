@@ -1,0 +1,33 @@
+{
+  "targets": [
+    "02",
+    "05",
+    "09",
+    "10",
+    "13",
+    "18",
+    "20",
+    "21",
+    "22"
+  ],
+  "seeds": [
+    20260829,
+    20260830,
+    20260831,
+    20260832,
+    20260833
+  ],
+  "source_epochs": 8,
+  "adaptation_epochs": 6,
+  "source_event_cap": 128,
+  "support_class_cap": 256,
+  "ectfa_batch_size": 128,
+  "ectfa_source_lr": 0.0008,
+  "ectfa_adaptation_lr": 0.0003,
+  "transformer_batch_size": 512,
+  "transformer_source_lr": 0.0002,
+  "transformer_adaptation_lr": 0.0001,
+  "tcn_batch_size": 512,
+  "tcn_source_lr": 0.0002,
+  "tcn_adaptation_lr": 0.0001
+}

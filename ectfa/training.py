@@ -1,5 +1,3 @@
-"""Deterministic training and inference helpers."""
-
 from __future__ import annotations
 
 import random
@@ -25,7 +23,6 @@ def train_model(
     mean: np.ndarray, spread: np.ndarray, *, epochs: int, batch_size: int,
     seed: int, lr: float, device: torch.device, cached_x: torch.Tensor | None = None,
 ) -> nn.Module:
-    """Fit a model using the fixed source/adaptation optimization protocol."""
     set_seed(seed)
     model = model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
@@ -53,7 +50,6 @@ def train_ectfa(
     mean: np.ndarray, spread: np.ndarray, *, epochs: int, batch_size: int,
     seed: int, lr: float, device: torch.device, cached_x: torch.Tensor | None = None,
 ) -> nn.Module:
-    """Fit ECTFA after the caller seeds model construction or adaptation."""
     model = model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     x_all = (cached_x if cached_x is not None else batch_tensor(store, rows, mean, spread)).to(device)
@@ -72,14 +68,11 @@ def train_ectfa(
     return model.eval()
 
 
-@torch.no_grad()
-def predict(
-    model: nn.Module, store: FeatureStore, rows: np.ndarray, mean: np.ndarray,
-    spread: np.ndarray, device: torch.device, batch_size: int,
-    cached_x: torch.Tensor | None = None,
-) -> np.ndarray:
-    model.eval()
-    x_all = (cached_x if cached_x is not None else batch_tensor(store, rows, mean, spread)).to(device)
-    scores = [torch.softmax(model(x_all[start:start + batch_size]), dim=1)[:, 1].cpu().numpy()
-              for start in range(0, len(rows), batch_size)]
-    return np.concatenate(scores) if scores else np.empty(0, dtype=float)
+def bootstrap(values: np.ndarray, seed: int, draws: int = 100_000) -> tuple[float, float, float]:
+    values = np.asarray(values, dtype=float)
+    values = values[np.isfinite(values)]
+    if values.size == 0:
+        return float("nan"), float("nan"), float("nan")
+    rng = np.random.default_rng(seed)
+    sampled = values[rng.integers(0, len(values), size=(draws, len(values)))].mean(axis=1)
+    return float(values.mean()), float(np.quantile(sampled, 0.025)), float(np.quantile(sampled, 0.975))

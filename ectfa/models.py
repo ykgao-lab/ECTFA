@@ -1,5 +1,3 @@
-"""Neural architectures used by the CHB-MIT comparison."""
-
 from __future__ import annotations
 
 import torch
@@ -8,7 +6,6 @@ import torch.nn.functional as F
 
 
 class CPURandomDropout(nn.Module):
-    """Apply a CPU-generated dropout mask on the tensor's calculation device."""
 
     def __init__(self, p: float = 0.15):
         super().__init__()
@@ -22,7 +19,6 @@ class CPURandomDropout(nn.Module):
 
 
 class TFSNet(nn.Module):
-    """The 7,066-parameter channel-shared temporal-frequency encoder."""
 
     def __init__(self, features: int = 44, hidden: int = 32):
         super().__init__()
@@ -43,7 +39,6 @@ class TFSNet(nn.Module):
 
 
 class TemporalBlock(nn.Module):
-    """Residual dilated temporal block used by the TCN comparator."""
 
     def __init__(self, width: int, dilation: int):
         super().__init__()
@@ -60,7 +55,6 @@ class TemporalBlock(nn.Module):
 
 
 class TCNBaseline(nn.Module):
-    """Protocol-matched three-block dilated TCN comparator."""
 
     def __init__(self, width: int = 16):
         super().__init__()
@@ -82,7 +76,6 @@ class TCNBaseline(nn.Module):
 
 
 class TemporalFrequencyTransformer(nn.Module):
-    """Transformer comparator for global channel and time interactions."""
 
     def __init__(self, channels: int = 18, features: int = 44, width: int = 64, heads: int = 4, layers: int = 2):
         super().__init__()
@@ -111,3 +104,4 @@ class TemporalFrequencyTransformer(nn.Module):
         tokens = x.permute(0, 2, 1, 3).reshape(batch, 20, self.channels * self.features)
         z = self.encoder(self.frame_projection(tokens) + self.position)
         return self.head(torch.cat([z.mean(dim=1), z[:, -1]], dim=1))
+

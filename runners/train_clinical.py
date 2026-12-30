@@ -1,21 +1,9 @@
-#!/usr/bin/env python3
-"""Run chronological leave-one-patient-out evaluation on clinical features.
-
-The feature directory is produced by ``prepare_clinical.py``.  Each target
-patient uses the first preictal event and strictly prior interictal windows for
-enrollment.  Later preictal events and post-enrollment interictal windows are
-evaluated in chronological order.  ``--source-cap 32`` uses two source and
-adaptation epochs; ``--source-cap 64`` uses three epochs, matching the two
-clinical computation budgets in the manuscript.
-"""
-
 from __future__ import annotations
 
 import argparse
 import copy
 import json
 import logging
-import random
 from pathlib import Path
 
 import numpy as np
@@ -102,7 +90,7 @@ def _load_patients(features_dir: Path) -> list[tuple[dict, np.ndarray]]:
             continue
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
         complete = json.loads(complete_path.read_text(encoding="utf-8"))
-        if not complete.get("complete", False) or not plan.get("eligible", False):
+        if not complete.get("complete", False):
             continue
         features = np.load(feature_path, mmap_mode="r", allow_pickle=False)
         expected = (25, 20, 44)
@@ -110,7 +98,7 @@ def _load_patients(features_dir: Path) -> list[tuple[dict, np.ndarray]]:
             raise ValueError(f"unexpected feature shape for {patient_dir.name}: {features.shape}")
         patients.append((plan, features))
     if len(patients) < 3:
-        raise ValueError("at least three eligible complete patients are required")
+        raise ValueError("at least three complete patients are required")
     return patients
 
 
@@ -121,6 +109,8 @@ def _patient_source(patients, target_id: str, cap: int, seed: int):
             continue
         for event_index, (positive, negative) in enumerate(zip(
                 plan["positive_indices"], plan["source_negative_indices"])):
+            if len(positive) == 0 or len(negative) == 0:
+                continue
             values, labels, _ = _sample_event(
                 features, positive, negative, cap,
                 seed + patient_index * 97 + event_index,
@@ -163,7 +153,7 @@ def _aggregate(frame: pd.DataFrame, output_dir: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Run chronological leave-one-patient-out clinical evaluation.")
     parser.add_argument("--features-dir", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--source-cap", required=True, type=int, choices=(32, 64))
@@ -183,24 +173,36 @@ def main() -> None:
     adaptation_epochs = args.adaptation_epochs if args.adaptation_epochs is not None else default_epochs
     if source_epochs <= 0 or adaptation_epochs <= 0:
         parser.error("epoch counts must be positive")
-    patients = _load_patients(args.features_dir)
+    all_patients = _load_patients(args.features_dir)
+    eligible_patients = [
+        (plan, values) for plan, values in all_patients
+        if plan.get("eligible", False)
+    ]
     if args.targets:
         targets = set(args.targets)
-        patients = [(plan, values) for plan, values in patients
+        patients = [(plan, values) for plan, values in eligible_patients
                     if str(plan["patient_id"]) in targets]
-    if len(patients) < 3:
-        raise SystemExit("fewer than three eligible target patients selected")
+    else:
+        patients = eligible_patients
+    if not patients:
+        raise SystemExit("no eligible target patients selected")
     device_name = args.device if args.device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu")
     device = torch.device(device_name)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     target_ids = [str(plan["patient_id"]) for plan, _ in patients]
+    source_only_patients = [
+        str(plan["patient_id"]) for plan, _ in all_patients
+        if not plan.get("eligible", False)
+    ]
     (args.output_dir / "run.json").write_text(json.dumps({
         "target_patients": target_ids, "seeds": [int(s) for s in args.seeds],
-        "source_cap": args.source_cap, "test_cap": args.test_cap,
+        "all_complete_patients": [str(plan["patient_id"]) for plan, _ in all_patients],
+        "eligible_target_patients": [str(plan["patient_id"]) for plan, _ in eligible_patients],
+        "source_only_patients": source_only_patients,
+        "source_cap": args.source_cap, "test_cap": args.test_cap, "batch_size": args.batch_size,
         "source_epochs": source_epochs, "adaptation_epochs": adaptation_epochs,
         "feature_shape": [25, 20, 44], "device": str(device),
         "protocol": "leave-one-patient-out; first event enrollment; later events chronological test",
-        "future_test_used_for_selection": False,
     }, indent=2) + "\n", encoding="utf-8")
 
     rows = []
@@ -208,7 +210,7 @@ def main() -> None:
         for target_index, (target, target_features) in enumerate(patients):
             target_id = str(target["patient_id"])
             LOGGER.info("training seed=%s target=%s", seed, target_id)
-            source_x, source_y = _patient_source(patients, target_id, args.source_cap,
+            source_x, source_y = _patient_source(all_patients, target_id, args.source_cap,
                                                  int(seed) + target_index * 17)
             mean = source_x.mean(axis=0).astype(np.float32)
             spread = np.maximum(source_x.std(axis=0), 1e-3).astype(np.float32)
@@ -261,3 +263,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

@@ -1,14 +1,3 @@
-#!/usr/bin/env python3
-"""Prepare the harmonized clinical EEG feature store.
-
-Expected inputs are an authorized raw-data directory with one ``X.npy`` file
-per patient and a CSV annotation table with columns
-``patient_id,label,start_sample,end_sample``.  The raw arrays use 500-Hz
-sample indices and contain at least 25 EEG channels; auxiliary channels are
-ignored.  The output contains 25-channel tensors with shape
-``[windows,25,20,44]`` and a chronology plan for each patient.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -25,7 +14,7 @@ LOGGER = logging.getLogger("ectfa.prepare_clinical")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Prepare clinical EEG feature tensors and chronological split plans.")
     parser.add_argument("--raw-root", required=True, type=Path,
                         help="directory containing one PATIENT_ID/X.npy per patient")
     parser.add_argument("--annotations", required=True, type=Path,
@@ -85,3 +74,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

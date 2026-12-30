@@ -1,11 +1,3 @@
-"""Causal continuous-clock alarm mechanisms used by the ECTFA release.
-
-The module operates on anonymized timestamps and model scores. It deliberately
-does not load EEG, checkpoints, or private cohort metadata. All intervals use
-seconds on one patient-specific clock. A score timestamp is the end of a scored
-window; ``window_seconds`` describes the observed interval ending there.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,7 +11,6 @@ Interval = tuple[float, float]
 
 @dataclass(frozen=True)
 class AlarmConfig:
-    """Operational constants, with clinically interpretable defaults."""
 
     sph_seconds: float = 300.0
     sop_seconds: float = 1800.0
@@ -27,13 +18,12 @@ class AlarmConfig:
     max_gap_seconds: float = 60.0
     window_seconds: float = 21.0
     cluster_gap_seconds: float = 3600.0
-    minimum_prediction_coverage: float = 0.80
+    minimum_prediction_coverage: float = 0.90
     max_background_fpr_per_hour: float = 0.30
     max_background_tiw: float = 0.15
 
 
 def union_intervals(intervals: Iterable[Interval]) -> list[Interval]:
-    """Return sorted, merged half-open intervals."""
     ordered = sorted((float(a), float(b)) for a, b in intervals if b > a)
     merged: list[Interval] = []
     for left, right in ordered:
@@ -45,12 +35,10 @@ def union_intervals(intervals: Iterable[Interval]) -> list[Interval]:
 
 
 def interval_duration(intervals: Iterable[Interval]) -> float:
-    """Return the duration of the union of intervals in seconds."""
     return float(sum(right - left for left, right in union_intervals(intervals)))
 
 
 def intersect_intervals(left: Iterable[Interval], right: Iterable[Interval]) -> list[Interval]:
-    """Return pairwise intersection of two interval unions."""
     first, second = union_intervals(left), union_intervals(right)
     output: list[Interval] = []
     i = j = 0
@@ -67,7 +55,6 @@ def intersect_intervals(left: Iterable[Interval], right: Iterable[Interval]) -> 
 
 
 def subtract_intervals(base: Iterable[Interval], remove: Iterable[Interval]) -> list[Interval]:
-    """Subtract a union of intervals from a base interval union."""
     result: list[Interval] = []
     removals = union_intervals(remove)
     for left, right in union_intervals(base):
@@ -88,18 +75,10 @@ def subtract_intervals(base: Iterable[Interval], remove: Iterable[Interval]) -> 
 
 
 def point_in_intervals(value: float, intervals: Sequence[Interval]) -> bool:
-    """Return whether a point lies in any half-open interval."""
     return any(left <= value < right for left, right in intervals)
 
 
 def apply_adaptation_shift(scores: Sequence[float], score_type: str = "probability") -> np.ndarray:
-    """Apply the enrollment prior-shift correction to probabilities or logits.
-
-    The adaptation sampler has a 1:1 class prior while source training uses
-    approximately 1:2 positive:negative sampling. On the logit scale this is
-    an additive ``-log(2)`` correction. Input probabilities are converted to
-    logits first, preserving their dynamic range instead of clipping ranks.
-    """
     values = np.asarray(scores, dtype=float)
     if score_type == "probability":
         clipped = np.clip(values, np.finfo(float).eps, 1.0 - np.finfo(float).eps)
@@ -120,12 +99,6 @@ def causal_ema(
     max_gap_seconds: float = 60.0,
     exclusions: Iterable[Interval] = (),
 ) -> np.ndarray:
-    """Smooth scores causally and reset at recordings, gaps, and exclusions.
-
-    Excluded samples are returned as NaN. Each contiguous segment starts from
-    its first observed value, and the decay factor uses the actual timestamp
-    difference, so irregularly sampled recordings remain causal.
-    """
     times = np.asarray(timestamps, dtype=float)
     raw = np.asarray(values, dtype=float)
     if times.ndim != 1 or raw.ndim != 1 or len(times) != len(raw):
@@ -172,7 +145,6 @@ def causal_ema(
 def cluster_events(
     onsets: Sequence[float], offsets: Sequence[float], gap_seconds: float = 3600.0
 ) -> list[dict[str, object]]:
-    """Cluster seizures whose onset follows the previous offset too closely."""
     if len(onsets) != len(offsets):
         raise ValueError("onsets and offsets must have equal length")
     events = sorted((float(a), float(b), index) for index, (a, b) in enumerate(zip(onsets, offsets)))
@@ -195,7 +167,6 @@ def strict_background_intervals(
     *,
     buffer_seconds: float = 4.0 * 3600.0,
 ) -> list[Interval]:
-    """Keep observed recording time outside four-hour peri-ictal buffers."""
     exclusion = []
     for onset, offset in zip(onsets, offsets):
         exclusion.append((float(onset) - buffer_seconds, float(offset) + buffer_seconds))
@@ -210,7 +181,6 @@ def alarm_episodes(
     warning_seconds: float,
     retriggerable: bool = False,
 ) -> np.ndarray:
-    """Convert threshold exceedances to independent warning episode starts."""
     times = np.asarray(timestamps, dtype=float)
     values = np.asarray(smoothed_scores, dtype=float)
     if len(times) != len(values):
@@ -231,7 +201,6 @@ def alarm_episodes(
 
 
 def warning_intervals(episodes: Sequence[float], warning_seconds: float) -> list[Interval]:
-    """Return the union of warning intervals."""
     return union_intervals((float(start), float(start) + warning_seconds) for start in episodes)
 
 
@@ -251,12 +220,6 @@ def enrollment_threshold(
     max_fpr_per_hour: float = 0.30,
     max_tiw: float = 0.15,
 ) -> dict[str, float | str]:
-    """Select a frozen threshold using both support classes.
-
-    Youden's J is maximized subject to independent background burden limits.
-    The background denominator is strict-background observed time; no future
-    score or annotation is consulted.
-    """
     times = np.asarray(timestamps, dtype=float)
     scores = np.asarray(smoothed_scores, dtype=float)
     y = np.asarray(labels, dtype=int)
@@ -296,7 +259,6 @@ def evaluate_alarms(
     config: AlarmConfig = AlarmConfig(),
     retriggerable: bool = False,
 ) -> dict[str, float | int | str]:
-    """Compute event sensitivity, strict FPR, TIW, lead time, and chance q."""
     observed_union = union_intervals(observed)
     episodes = alarm_episodes(timestamps, smoothed_scores, threshold, warning_seconds=config.sph_seconds + config.sop_seconds, retriggerable=retriggerable)
     if retriggerable:
@@ -327,3 +289,4 @@ def evaluate_alarms(
     tiw = interval_duration(intersect_intervals(warnings, background)) / bg_duration if bg_duration else float("nan")
     chance = float(1.0 - np.exp(-fpr * config.sop_seconds / 3600.0)) if np.isfinite(fpr) else float("nan")
     return {"episodes": int(len(episodes)), "false_alarms": int(false), "event_count": int(len(hits)), "hits": int(sum(hits)), "event_sensitivity": sensitivity, "false_alarms_per_hour": fpr, "background_tiw": float(tiw), "all_tiw": float(interval_duration(intersect_intervals(warnings, observed_union)) / all_duration) if all_duration else float("nan"), "median_lead_seconds": float(np.median(leads)) if leads else float("nan"), "chance_reference": chance, "sensitivity_excess": float(sensitivity - chance) if np.isfinite(sensitivity) and np.isfinite(chance) else float("nan")}
+
